@@ -17,9 +17,6 @@
     .btn-main { background:#1a3a5c; border-color:#1a3a5c; color:#fff; }
     .btn-main:hover { background:#2e6da4; border-color:#2e6da4; color:#fff; }
     table { font-size:.82rem; }
-    .cred-ok { font-size:.72rem; padding:.2em .5em; border-radius:3px; background:#d4edda; color:#155724; font-weight:600; }
-    .cred-no { font-size:.72rem; padding:.2em .5em; border-radius:3px; background:#f8d7da; color:#721c24; font-weight:600; }
-    .cred-unknown { font-size:.72rem; padding:.2em .5em; border-radius:3px; background:#e9ecef; color:#495057; font-weight:600; }
     .pass { color:#155724; font-weight:700; }
     .fail { color:#721c24; font-weight:700; }
   </style>
@@ -29,23 +26,44 @@
   <span>🏥</span>
   <h1>Hospital Clinical System</h1>
   <span class="ms-auto opacity-75 small">eHealth Demo · Hospital API :3003</span>
+  <span id="who" class="d-none small">
+    <span id="who-name" class="fw-semibold"></span>
+    <button class="btn btn-outline-light btn-sm ms-2 py-0" onclick="signOut()">Sign out</button>
+  </span>
 </div>
 
-<div class="wrap">
-
-  <!-- DOCTORS -->
+<!-- SIGN IN -->
+<div id="signin" class="wrap" style="max-width:380px">
   <div class="panel">
-    <div class="panel-head">
-      Doctors
-      <button class="btn btn-outline-secondary btn-sm" onclick="loadDoctors()">↻</button>
-    </div>
-    <div class="panel-body p-0">
-      <table class="table table-sm table-hover mb-0">
-        <thead class="table-light"><tr><th>Name</th><th>Specialty</th><th>License</th><th>MFSSIA Registry</th><th>Organization</th></tr></thead>
-        <tbody id="doc-list"></tbody>
-      </table>
+    <div class="panel-head">Doctor sign-in</div>
+    <form class="panel-body" onsubmit="signIn(event)">
+      <div class="mb-2"><label>Login</label><input id="si-login" class="form-control form-control-sm" autocomplete="username" required></div>
+      <div class="mb-2"><label>Password</label><input id="si-pass" type="password" class="form-control form-control-sm" autocomplete="current-password" required></div>
+      <button class="btn btn-main btn-sm w-100">Sign in</button>
+      <div id="si-msg" class="mt-2"></div>
+      <div class="text-muted small mt-2">Demo: j.wilson, s.chen, m.roberts, a.turner · password <code>demo</code></div>
+    </form>
+  </div>
+</div>
+
+<div id="app" class="wrap d-none">
+
+  <!-- PATIENT: everything below is about one patient at a time -->
+  <div class="panel">
+    <div class="panel-head">Patient</div>
+    <div class="panel-body">
+      <form class="row g-2" onsubmit="openPatient(event)">
+        <div class="col-sm-6">
+          <label>Patient ID <small class="text-muted">(from Patient Portal)</small></label>
+          <input id="pt-id" class="form-control form-control-sm mono" placeholder="UUID">
+        </div>
+        <div class="col-sm-2 d-flex align-items-end"><button class="btn btn-main btn-sm w-100">Open</button></div>
+      </form>
+      <div id="pt-msg" class="mt-2"></div>
     </div>
   </div>
+
+  <div id="pt-view" class="d-none">
 
   <!-- CREATE PRESCRIPTION -->
   <div class="panel">
@@ -53,14 +71,6 @@
     <div class="panel-body">
       <div class="row g-2">
         <div class="col-sm-3">
-          <label>Doctor</label>
-          <select id="rx-doc" class="form-select form-select-sm"></select>
-        </div>
-        <div class="col-sm-3">
-          <label>Patient ID <small class="text-muted">(from Patient Portal)</small></label>
-          <input id="rx-pid" class="form-control form-control-sm" placeholder="UUID">
-        </div>
-        <div class="col-sm-2">
           <label>Drug</label>
           <select id="rx-drug" class="form-select form-select-sm">
             <option value="105">Metformin</option>
@@ -68,8 +78,7 @@
             <option value="107">Amoxicillin</option>
           </select>
         </div>
-        <div class="col-sm-1"><label>Dosage</label><input id="rx-dose" class="form-control form-control-sm" value="8"></div>
-        <div class="col-sm-2"><label>Workflow ID</label><input id="rx-wf" type="number" class="form-control form-control-sm" value="77"></div>
+        <div class="col-sm-2"><label>Dosage</label><input id="rx-dose" class="form-control form-control-sm" value="8"></div>
       </div>
       <div class="mt-2 d-flex align-items-center gap-2">
         <button class="btn btn-main btn-sm" onclick="createRx()">Sign &amp; Generate ZKP Proof</button>
@@ -82,16 +91,12 @@
   <!-- ALLERGIES -->
   <div class="panel">
     <div class="panel-head">
-      Patient Allergies
+      Allergies
       <button class="btn btn-outline-secondary btn-sm" onclick="loadAllergies()">↻</button>
     </div>
     <div class="panel-body">
       <div class="row g-2 mb-3">
         <div class="col-sm-3">
-          <label>Patient ID</label>
-          <input id="al-pid" class="form-control form-control-sm" placeholder="UUID">
-        </div>
-        <div class="col-sm-2">
           <label>Substance</label>
           <select id="al-sub" class="form-select form-select-sm">
             <option value="Penicillin">Penicillin</option>
@@ -99,31 +104,60 @@
             <option value="Metformin">Metformin</option>
           </select>
         </div>
-        <div class="col-sm-2">
+        <div class="col-sm-3">
           <label>Code</label>
           <input id="al-snomed" class="form-control form-control-sm" placeholder="372687004 / PCN-001">
         </div>
-        <div class="col-sm-2">
+        <div class="col-sm-3">
           <label>Code system</label>
           <select id="al-sys" class="form-select form-select-sm">
             <option value="SNOMED-CT" selected>SNOMED-CT</option>
             <option value="AllergyDB-Local">AllergyDB-Local</option>
           </select>
         </div>
-        <div class="col-sm-3">
-          <label>Source</label>
-          <input id="al-src" class="form-control form-control-sm" placeholder="Hospital / Clinic name">
-        </div>
-        <div class="col-sm-2 d-flex align-items-end">
-          <button class="btn btn-main btn-sm w-100" onclick="addAllergy()">Add Allergy</button>
+        <div class="col-sm-3 d-flex align-items-end">
+          <button class="btn btn-main btn-sm w-100" onclick="addAllergy()">Add allergy</button>
         </div>
       </div>
       <div id="al-msg"></div>
     </div>
     <div class="panel-body p-0">
       <table class="table table-sm table-hover mb-0">
-        <thead class="table-light"><tr><th>Patient ID</th><th>Substance</th><th>SNOMED</th><th>Source</th><th>Recorded</th><th></th></tr></thead>
+        <thead class="table-light"><tr><th>Substance</th><th>Code</th><th>Code system</th><th>Recorded</th><th>DKG</th><th></th></tr></thead>
         <tbody id="al-list"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- LAB RESULTS -->
+  <div class="panel">
+    <div class="panel-head">
+      Lab results
+      <button class="btn btn-outline-secondary btn-sm" onclick="loadLab()">↻</button>
+    </div>
+    <div class="panel-body">
+      <div class="row g-2 mb-3">
+        <div class="col-sm-4">
+          <label>Test (LOINC)</label>
+          <select id="lr-loinc" class="form-select form-select-sm" onchange="syncLab()">
+            <option value="33914-3" data-metric="eGFR" data-unit="mL/min/1.73m²">33914-3 · eGFR CKD-EPI</option>
+            <option value="2164-2"  data-metric="eGFR" data-unit="mL/min">2164-2 · eGFR Cockcroft-Gault</option>
+            <option value="2823-3"  data-metric="Potassium" data-unit="mmol/L">2823-3 · Potassium</option>
+            <option value="2160-0"  data-metric="Creatinine" data-unit="μmol/L">2160-0 · Creatinine</option>
+          </select>
+        </div>
+        <div class="col-sm-2"><label>Value</label><input id="lr-val" type="number" step="0.1" class="form-control form-control-sm" value="65"></div>
+        <div class="col-sm-3"><label>Unit</label><input id="lr-unit" class="form-control form-control-sm" value="mL/min/1.73m²"></div>
+        <div class="col-sm-3 d-flex align-items-end">
+          <button class="btn btn-main btn-sm w-100" onclick="addLab()">Add result</button>
+        </div>
+      </div>
+      <div id="lr-msg"></div>
+    </div>
+    <div class="panel-body p-0">
+      <table class="table table-sm table-hover mb-0">
+        <thead class="table-light"><tr><th>LOINC</th><th>Metric</th><th>Value</th><th>Unit</th><th>Measured</th><th>DKG</th><th></th></tr></thead>
+        <tbody id="lr-list"></tbody>
       </table>
     </div>
   </div>
@@ -137,90 +171,56 @@
     <div class="panel-body p-0">
       <table class="table table-sm table-hover mb-0">
         <thead class="table-light">
-          <tr><th>Date</th><th>Drug</th><th>Dosage</th><th>Patient</th><th>ZKP</th><th>stmtHash</th><th></th></tr>
+          <tr><th>Date</th><th>Drug</th><th>Dosage</th><th>ZKP</th><th>stmtHash</th><th></th></tr>
         </thead>
         <tbody id="rx-list"></tbody>
       </table>
     </div>
   </div>
 
+  </div>
 </div>
 
 <script>
 const API      = 'http://localhost:3003';
 const PHARMACY = 'http://localhost:3004';
-const MFSSIA   = 'http://localhost:4000/api';
 const DRUGS    = {103:'Penicillin',105:'Metformin',107:'Amoxicillin'};
 
-const get  = p => fetch(API+p).then(r=>r.json());
-const post = (p,b,base=API) => fetch(base+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(async r=>{if(!r.ok)throw new Error(await errText(r));return r.json();});
+// Access token of the signed-in doctor (POST /auth/login), kept in this page only: a reload signs out.
+// Every request to the hospital API carries it; a 401 means it expired or the API restarted, so sign in again.
+let session = null;
+function api(p,opt={}){
+  if(!session) return Promise.reject(new Error('Not signed in'));
+  const headers={...(opt.headers||{}),Authorization:'Bearer '+session?.accessToken};
+  return fetch(API+p,{...opt,headers}).then(r=>{if(r.status===401){signOut('Session ended — sign in again.');throw new Error('Not signed in');}return r;});
+}
+const get  = p => api(p).then(r=>r.json());
+const post = (p,b,base=API) => (base===API?api:(q,o)=>fetch(base+q,o))(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(async r=>{if(!r.ok)throw new Error(await errText(r));return r.json();});
 // Extracts a human-readable message from an error response: {error} JSON, plain text, or HTTP status fallback.
 async function errText(r){const t=await r.text();if(!t)return `HTTP ${r.status}`;try{const j=JSON.parse(t);return j.error||j.title||j.message||t;}catch{return t;}}
 const flash = (id,html,t='success') => document.getElementById(id).innerHTML=`<div class="alert alert-${t} p-2 small mb-0">${html}</div>`;
+const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dkg = ual => ual?`<span class="pass" title="${esc(ual)}">✓ DKG</span>`:'<span class="text-muted">local</span>';
 
-// The MFSSIA registry decides who may prescribe (C-DOC-AUTH) and carries the employing
-// organization that the patient's consent is checked against (C-DOC-AUTHZ). Being in the
-// hospital's own doctor list says nothing about either — Alex Turner is on staff but is
-// not registered, which is what the access gate refuses.
-// Returns id → registry entry, or null when the registry cannot be reached, so that an
-// unknown status is never drawn as a confirmed one.
-async function loadRegistry(){
-  try {
-    const r = await fetch(MFSSIA+'/physician-registry');
-    if(!r.ok) return null;
-    const body = await r.json();            // { success, message, data: [...] }
-    const rows = body?.data ?? body;
-    return Array.isArray(rows)
-      ? new Map(rows.map(p=>[String(p.id).toLowerCase(), p]))
-      : null;
-  } catch { return null; }
-}
-
-async function loadDoctors(){
-  const sel  = document.getElementById('rx-doc');
-  const list = document.getElementById('doc-list');
-  try {
-    const [docs, registry] = await Promise.all([get('/api/doctors'), loadRegistry()]);
-    sel.innerHTML = '';
-    list.innerHTML = docs.map(d=>{
-      sel.innerHTML += `<option value="${d.id}">${d.firstName} ${d.lastName}</option>`;
-      const entry  = registry?.get(String(d.id).toLowerCase());
-      const status = registry === null
-        ? '<span class="cred-unknown">? registry unavailable</span>'
-        : entry
-          ? '<span class="cred-ok">✓ MFSSIA</span>'
-          : '<span class="cred-no">✗ not in registry</span>';
-      return `<tr>
-        <td>${d.firstName} ${d.lastName}</td>
-        <td>${d.specialty}</td>
-        <td class="mono">${d.licenseNumber}</td>
-        <td>${status}</td>
-        <td>${entry?.organizationId ?? '<span class="text-muted">—</span>'}</td>
-      </tr>`;
-    }).join('');
-  } catch(e) {
-    list.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-3">Failed to load doctors: ${e.message} <button class="btn btn-sm btn-outline-danger ms-2" onclick="loadDoctors()">Retry</button></td></tr>`;
-    throw e;
-  }
-}
+// The patient the doctor works on: allergies, lab results and prescriptions below are all theirs.
+let patientId = null;
 
 async function loadRx(){
   const list = document.getElementById('rx-list');
   try {
-    const rows = await get('/api/prescriptions');
+    const rows = await get(`/api/prescriptions/patient/${patientId}`);
     list.innerHTML = rows.length
       ? rows.map(r=>`<tr>
           <td>${new Date(r.createdAt).toLocaleDateString()}</td>
           <td>${DRUGS[r.drugId]||r.drugId}</td>
           <td>${r.dosage} mg</td>
-          <td class="mono" title="${r.patientId}">${r.patientId?.slice(0,8)}…</td>
           <td>${r.outcome===true?'<span class="pass">✓ PASS</span>':r.outcome===false?'<span class="fail">✗ FAIL</span>':'<span class="text-muted">—</span>'}</td>
           <td class="mono text-muted">${r.stmtHash?r.stmtHash.slice(0,14)+'…':'—'}</td>
           <td>${r.outcome===true?`<button class="btn btn-outline-success btn-sm" onclick='send(${JSON.stringify(r)})'>→ Pharmacy</button>`:''}</td>
         </tr>`).join('')
-      : '<tr><td colspan="7" class="text-center text-muted py-3">No prescriptions yet</td></tr>';
+      : '<tr><td colspan="6" class="text-center text-muted py-3">No prescriptions yet</td></tr>';
   } catch(e) {
-    list.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">Failed to load prescriptions: ${e.message} <button class="btn btn-sm btn-outline-danger ms-2" onclick="loadRx()">Retry</button></td></tr>`;
+    list.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">Failed to load prescriptions: ${e.message} <button class="btn btn-sm btn-outline-danger ms-2" onclick="loadRx()">Retry</button></td></tr>`;
     throw e;
   }
 }
@@ -229,16 +229,14 @@ const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function createRx(){
   document.getElementById('rx-msg').innerHTML='';
-  const pid=document.getElementById('rx-pid').value.trim();
-  if(!UUID_RE.test(pid)){flash('rx-msg','Patient ID must be a valid UUID (from Patient Portal)','danger');return;}
+  const pid=patientId;
   const spin=document.getElementById('rx-spin'); spin.classList.remove('d-none');
   try{
-    const r=await fetch(API+'/api/prescriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      doctorId:document.getElementById('rx-doc').value,
+    // No doctorId: the API prescribes in the name of the signed-in doctor.
+    const r=await api('/api/prescriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
       patientId:pid,
       drugId:parseInt(document.getElementById('rx-drug').value),
       dosage:document.getElementById('rx-dose').value,
-      workflowId:parseInt(document.getElementById('rx-wf').value),
     })});
     const rx=await r.json().catch(()=>({}));
     // 409 — semantic conflict (numeric / terminology) auto-escalated to the DAO
@@ -297,56 +295,103 @@ async function send(rx){
   }catch(e){flash('rx-msg','Pharmacy: '+e.message,'danger');}
 }
 
+async function openPatient(ev){
+  ev.preventDefault();
+  const pid=document.getElementById('pt-id').value.trim();
+  if(!UUID_RE.test(pid)){flash('pt-msg','Patient ID must be a valid UUID (from Patient Portal)','danger');return;}
+  patientId=pid;
+  document.getElementById('pt-msg').innerHTML='';
+  ['rx-msg','al-msg','lr-msg'].forEach(id=>document.getElementById(id).innerHTML='');
+  document.getElementById('pt-view').classList.remove('d-none');
+  bootstrap(loadAllergies); bootstrap(loadLab); bootstrap(loadRx);
+}
+
 async function loadAllergies(){
   const list = document.getElementById('al-list');
   try {
-    const rows = await get('/api/allergies');
+    const rows = await get(`/api/allergies/patient/${patientId}`);
     list.innerHTML = rows.length
       ? rows.map(a=>`<tr>
-          <td class="mono" title="${a.patientId}">${a.patientId?.slice(0,8)}…</td>
-          <td><strong>${a.substance}</strong></td>
-          <td class="mono text-muted">${a.snomedCode||'—'}</td>
-          <td>${a.source||'—'}</td>
+          <td><strong>${esc(a.substance)}</strong></td>
+          <td class="mono text-muted">${esc(a.snomedCode)||'—'}</td>
+          <td>${esc(a.codeSystem)}</td>
           <td>${new Date(a.recordedAt).toLocaleDateString()}</td>
+          <td>${dkg(a.dkgUal)}</td>
           <td><button class="btn btn-outline-danger btn-sm" onclick="deleteAllergy('${a.id}')">✕</button></td>
         </tr>`).join('')
       : '<tr><td colspan="6" class="text-center text-muted py-3">No allergy records</td></tr>';
   } catch(e) {
-    list.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">Failed to load allergies: ${e.message} <button class="btn btn-sm btn-outline-danger ms-2" onclick="loadAllergies()">Retry</button></td></tr>`;
+    list.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-3">Failed to load allergies: ${esc(e.message)} <button class="btn btn-sm btn-outline-danger ms-2" onclick="loadAllergies()">Retry</button></td></tr>`;
     throw e;
   }
 }
 
 async function addAllergy(){
-  const pid=document.getElementById('al-pid').value.trim();
   const sub=document.getElementById('al-sub').value.trim();
   const snomed=document.getElementById('al-snomed').value.trim();
   const sys=document.getElementById('al-sys').value;
-  const src=document.getElementById('al-src').value.trim();
-  if(!UUID_RE.test(pid)){flash('al-msg','Patient ID must be a valid UUID (from Patient Portal)','danger');return;}
   if(!sub){flash('al-msg','Substance is required','danger');return;}
   if(!snomed){flash('al-msg','Code is required','danger');return;}
-  if(!src){flash('al-msg','Source is required','danger');return;}
   try{
-    await post('/api/allergies',{
-      patientId:pid,
-      substance:sub,
-      snomedCode:snomed,
-      codeSystem:sys,
-      source:src,
-    });
-    flash('al-msg',`Allergy <strong>${sub}</strong> added ✓`);
+    // No source: the hospital is the source of what its doctors record.
+    await post('/api/allergies',{patientId,substance:sub,snomedCode:snomed,codeSystem:sys});
+    flash('al-msg',`Allergy <strong>${esc(sub)}</strong> added ✓`);
     document.getElementById('al-snomed').value='';
-    document.getElementById('al-src').value='';
     loadAllergies();
-  }catch(e){flash('al-msg',e.message,'danger');}
+  }catch(e){flash('al-msg',esc(e.message),'danger');}
 }
 
 async function deleteAllergy(id){
   try{
-    await fetch(API+'/api/allergies/'+id,{method:'DELETE'});
+    await api('/api/allergies/'+id,{method:'DELETE'});
     loadAllergies();
-  }catch(e){flash('al-msg',e.message,'danger');}
+  }catch(e){flash('al-msg',esc(e.message),'danger');}
+}
+
+function syncLab(){
+  const opt=document.getElementById('lr-loinc').selectedOptions[0];
+  document.getElementById('lr-unit').value=opt.dataset.unit;
+}
+
+async function loadLab(){
+  const list = document.getElementById('lr-list');
+  try {
+    const rows = await get(`/api/lab-results/patient/${patientId}`);
+    list.innerHTML = rows.length
+      ? rows.map(r=>`<tr>
+          <td class="mono">${esc(r.loincCode)}</td>
+          <td>${esc(r.metric)}</td>
+          <td><strong>${esc(r.value)}</strong></td>
+          <td>${esc(r.unit)}</td>
+          <td>${new Date(r.measuredAt).toLocaleDateString()}</td>
+          <td>${dkg(r.dkgUal)}</td>
+          <td><button class="btn btn-outline-danger btn-sm" onclick="deleteLab('${r.id}')">✕</button></td>
+        </tr>`).join('')
+      : '<tr><td colspan="7" class="text-center text-muted py-3">No lab results</td></tr>';
+  } catch(e) {
+    list.innerHTML = `<tr><td colspan="7" class="text-center text-danger py-3">Failed to load lab results: ${esc(e.message)} <button class="btn btn-sm btn-outline-danger ms-2" onclick="loadLab()">Retry</button></td></tr>`;
+    throw e;
+  }
+}
+
+async function addLab(){
+  const opt=document.getElementById('lr-loinc').selectedOptions[0];
+  const value=parseFloat(document.getElementById('lr-val').value);
+  const unit=document.getElementById('lr-unit').value.trim();
+  if(Number.isNaN(value)){flash('lr-msg','Value must be a number','danger');return;}
+  if(!unit){flash('lr-msg','Unit is required','danger');return;}
+  try{
+    const r=await post('/api/lab-results',{patientId,loincCode:opt.value,metric:opt.dataset.metric,value,unit});
+    flash('lr-msg',`${esc(r.metric)} ${esc(r.value)} ${esc(r.unit)} added ✓ — DKG: <span class="mono">${esc(r.dkgUal)||'(DKG unavailable)'}</span>`);
+    loadLab();
+  }catch(e){flash('lr-msg',esc(e.message),'danger');}
+}
+
+async function deleteLab(id){
+  try{
+    await api('/api/lab-results/'+id,{method:'DELETE'});
+    loadLab();
+  }catch(e){flash('lr-msg',esc(e.message),'danger');}
 }
 
 // Initial load with retries — survives a startup race where an API
@@ -354,7 +399,38 @@ async function deleteAllergy(id){
 function bootstrap(fn, attempts=5, delay=800){
   (async ()=>{ for(let i=0;i<attempts;i++){ try{ await fn(); return; } catch{ await new Promise(r=>setTimeout(r,delay)); } } })();
 }
-bootstrap(loadDoctors); bootstrap(loadRx); bootstrap(loadAllergies);
+
+async function signIn(ev){
+  ev.preventDefault();
+  document.getElementById('si-msg').innerHTML='';
+  try{
+    const r=await fetch(API+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      login:document.getElementById('si-login').value.trim(),
+      password:document.getElementById('si-pass').value,
+    })});
+    if(r.status===401){flash('si-msg','Wrong login or password','danger');return;}
+    if(!r.ok) throw new Error(await errText(r));
+    session=await r.json();
+  }catch(e){flash('si-msg',e.message,'danger');return;}
+  document.getElementById('si-pass').value='';
+  const name=`${session.doctor.firstName} ${session.doctor.lastName}`;
+  document.getElementById('who-name').textContent=name;
+  document.getElementById('signin').classList.add('d-none');
+  document.getElementById('who').classList.remove('d-none');
+  document.getElementById('app').classList.remove('d-none');
+}
+
+function signOut(msg){
+  session=null;
+  patientId=null;
+  document.getElementById('pt-view').classList.add('d-none');
+  document.getElementById('pt-id').value='';
+  document.getElementById('app').classList.add('d-none');
+  document.getElementById('who').classList.add('d-none');
+  document.getElementById('signin').classList.remove('d-none');
+  document.getElementById('si-msg').innerHTML='';
+  if(typeof msg==='string') flash('si-msg',msg,'warning');
+}
 </script>
 </body>
 </html>
