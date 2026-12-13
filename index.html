@@ -241,7 +241,7 @@ async function createRx(){
   if(!await reviewRx(pendingRx)) await issueRx();
 }
 
-const VERDICTS={no_issue_found:['No issue found','success'],re_examine:['Re-examine','warning'],incomplete_review:['Incomplete review','warning']};
+const VERDICTS={no_issue_found:['No issue found','success'],issue_found:['Issue found','warning'],not_confirmed:['Not confirmed','warning']};
 const rxButtons=label=>`<div class="mt-2"><button class="btn btn-main btn-sm" onclick="issueRx()">${label}</button> <button class="btn btn-outline-secondary btn-sm" onclick="cancelRx()">Cancel</button></div>`;
 
 // Returns false when the agent is off; otherwise shows its review (or why there is none) with Issue / Cancel.
@@ -307,7 +307,7 @@ function endReview(ev){
     end.innerHTML=rxButtons('Issue without review'); return;
   }
   // The answer ends with the verdict; the last one named counts.
-  const found=[...(ev.answer||'').matchAll(/no_issue_found|re_examine|incomplete_review/g)].pop()?.[0];
+  const found=[...(ev.answer||'').matchAll(/no_issue_found|issue_found|not_confirmed/g)].pop()?.[0];
   const [label,tone]=VERDICTS[found]||['No verdict','warning'];
   head.innerHTML=ev.finished?`<strong>${label}</strong>`:`<span class="text-warning">did not finish: ${esc(ev.finishReason)}</span>`;
   end.innerHTML=`<div class="alert alert-${ev.finished?tone:'warning'} p-2 small mb-0">Agent review: <strong>${ev.finished?label:'no answer'}</strong>`
