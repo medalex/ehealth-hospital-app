@@ -82,7 +82,7 @@
       </div>
       <div class="mt-2 d-flex align-items-center gap-2">
         <button class="btn btn-main btn-sm" onclick="createRx()">Sign &amp; Generate ZKP Proof</button>
-        <span id="rx-spin" class="d-none text-muted small"><span class="spinner-border spinner-border-sm me-1"></span>Generating proof (10–30s)…</span>
+        <span id="rx-spin" class="d-none text-muted small"><span class="spinner-border spinner-border-sm me-1"></span><span id="rx-spin-text">Generating proof (10–30s)…</span></span>
       </div>
       <div id="rx-msg" class="mt-2"></div>
     </div>
@@ -227,17 +227,56 @@ async function loadRx(){
 
 const DID_RE=/^did:mfssia:patient:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// With the review agent on (Agent:Enabled in the hospital API) the agent reviews the prescription first and the
+// doctor then issues it or not: the agent only reports. With it off, the prescription is issued at once.
+let pendingRx=null;
 async function createRx(){
   document.getElementById('rx-msg').innerHTML='';
-  const pid=patientId;
+  // No doctorId: the API prescribes and reviews in the name of the signed-in doctor.
+  pendingRx={
+    patientId:patientId,
+    drugId:parseInt(document.getElementById('rx-drug').value),
+    dosage:document.getElementById('rx-dose').value,
+  };
+  if(!await reviewRx(pendingRx)) await issueRx();
+}
+
+const VERDICTS={no_issue_found:['No issue found','success'],re_examine:['Re-examine','warning'],incomplete_review:['Incomplete review','warning']};
+const rxButtons=label=>`<div class="mt-2"><button class="btn btn-main btn-sm" onclick="issueRx()">${label}</button> <button class="btn btn-outline-secondary btn-sm" onclick="cancelRx()">Cancel</button></div>`;
+
+// Returns false when the agent is off; otherwise shows its review (or why there is none) with Issue / Cancel.
+async function reviewRx(req){
   const spin=document.getElementById('rx-spin'); spin.classList.remove('d-none');
+  document.getElementById('rx-spin-text').textContent='Agent reviewing the prescription…';
   try{
-    // No doctorId: the API prescribes in the name of the signed-in doctor.
-    const r=await api('/api/prescriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      patientId:pid,
-      drugId:parseInt(document.getElementById('rx-drug').value),
-      dosage:document.getElementById('rx-dose').value,
-    })});
+    const r=await api('/api/prescriptions/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)});
+    const rv=await r.json().catch(()=>({}));
+    if(r.ok && rv.enabled===false) return false;
+    if(!r.ok) throw new Error(rv.error||rv.title||('HTTP '+r.status));
+    // The answer ends with the verdict; the last one named counts.
+    const found=[...(rv.answer||'').matchAll(/no_issue_found|re_examine|incomplete_review/g)].pop()?.[0];
+    const [label,tone]=VERDICTS[found]||['No verdict','warning'];
+    const head=rv.finished?`Agent review: <strong>${label}</strong>`:`Agent review did not finish: ${esc(rv.finishReason)}`;
+    const steps=(rv.steps||[]).map(s=>`<li class="mono">${esc(s.tool)} ${esc(s.arguments||'')}</li>`).join('');
+    flash('rx-msg',`${head} <span class="text-muted">· ${esc(rv.provider)} / ${esc(rv.model)}</span>`
+      +(rv.answer?`<div class="small mt-1" style="white-space:pre-wrap">${esc(rv.answer)}</div>`:'')
+      +(steps?`<details class="small mt-1"><summary>Tool calls (${rv.steps.length})</summary><ul class="mb-0">${steps}</ul></details>`:'')
+      +rxButtons('Issue'),rv.finished?tone:'warning');
+  }catch(e){flash('rx-msg',`Agent review failed: ${esc(e.message)}${rxButtons('Issue without review')}`,'danger');}
+  finally{spin.classList.add('d-none');}
+  return true;
+}
+
+function cancelRx(){pendingRx=null;flash('rx-msg','Not issued.','secondary');}
+
+async function issueRx(){
+  const req=pendingRx; if(!req) return;
+  pendingRx=null;
+  document.getElementById('rx-msg').innerHTML='';
+  const spin=document.getElementById('rx-spin'); spin.classList.remove('d-none');
+  document.getElementById('rx-spin-text').textContent='Generating proof (10–30s)…';
+  try{
+    const r=await api('/api/prescriptions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)});
     const rx=await r.json().catch(()=>({}));
     // 409 — semantic conflict (numeric / terminology) auto-escalated to the DAO
     if(r.status===409){ flash('rx-msg',conflictHtml(rx),'warning'); loadRx(); return; }
