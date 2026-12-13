@@ -242,6 +242,15 @@ async function createRx(){
 }
 
 const VERDICTS={no_issue_found:['No issue found','success'],issue_found:['Issue found','warning'],not_confirmed:['Not confirmed','warning']};
+// The reasons of the review signal in words, as labelled in the review-signal ontology (rdfs:label).
+const REASONS={
+  data_not_retrieved:'no data relevant to the fact were retrieved',
+  no_data_signed:'every source that may hold the data states in a signed statement that it holds none',
+  unreadable:'retrieved material is unreadable',outdated:'retrieved value is outdated',
+  not_comparable:'retrieved value is not comparable (units, method, specimen)',conflicting:'retrieved values conflict',
+  access_refused:'access refused',source_unavailable:'source unavailable',empty_response:'empty response',
+  source_error:'source error',mention_not_resolved:'mentioned source not resolved in the directory'};
+const reasonText=r=>r?(REASONS[r]||r):'no reason given';
 const rxButtons=label=>`<div class="mt-2"><button class="btn btn-main btn-sm" onclick="issueRx()">${label}</button> <button class="btn btn-outline-secondary btn-sm" onclick="cancelRx()">Cancel</button></div>`;
 
 // Returns false when the agent is off; otherwise shows its review (or why there is none) with Issue / Cancel.
@@ -316,8 +325,8 @@ function endReview(ev){
   const body=ev.finished
     ?(sig.summary?`<div class="mt-1" style="white-space:pre-wrap">${esc(sig.summary)}</div>`:'')
       +list('Issues',(sig.issues||[]).map(i=>`${i.fact}: ${i.description}${ids(i.record_ids)}`))
-      +list('Not confirmed',(sig.fact_statuses||[]).filter(f=>!f.confirmed).map(f=>`${f.fact}: ${f.reason||'no reason given'}${ids(f.record_ids)}`))
-      +list('Sources without data',(sig.source_statuses||[]).filter(x=>!x.data_retrieved).map(x=>`${x.source_id}: ${x.reason||'no reason given'}`))
+      +list('Not confirmed',(sig.fact_statuses||[]).filter(f=>!f.confirmed).map(f=>`${f.fact}: ${reasonText(f.reason)}${ids(f.record_ids)}`))
+      +list('Sources without data',(sig.source_statuses||[]).filter(x=>!x.data_retrieved).map(x=>`${x.source_id}: ${reasonText(x.reason)}`))
     :(ev.answer?`<div class="mt-1" style="white-space:pre-wrap">${esc(ev.answer)}</div>`:'');
   head.innerHTML=ev.finished?`<strong>${label}</strong>`:`<span class="text-warning">did not finish: ${esc(ev.finishReason)}</span>`;
   end.innerHTML=`<div class="alert alert-${ev.finished?tone:'warning'} p-2 small mb-0">Agent review: <strong>${ev.finished?label:'no review signal'}</strong>`
