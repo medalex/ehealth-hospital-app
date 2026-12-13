@@ -294,25 +294,34 @@ function showReviewEvent(ev){
   else if(ev.type==='tool_call') more=fold('arguments',ev.arguments);
   else if(ev.type==='tool_result') more=fold('result',ev.result);
   else if(ev.type==='http') more=fold('url',ev.url);
-  else if(ev.type==='done') more=fold('answer',ev.answer);
+  else if(ev.type==='done') more=fold('review signal',ev.signal)+fold('model text',ev.answer);
   log.insertAdjacentHTML('beforeend',`<div class="${EVENT_STYLE[ev.type]||''}"><span class="text-muted">${Number(ev.t??0).toFixed(1).padStart(5,' ')}s</span> [${esc(ev.type)}] ${esc(ev.summary||'')}</div>${more}`);
   log.scrollTop=log.scrollHeight;
 }
 
-// After the last event: the verdict, the agent's answer, and Issue / Cancel. The doctor decides.
+// After the last event: the verdict and the review signal (summary, issues, unconfirmed facts, sources without
+// data), then Issue / Cancel. The doctor decides.
 function endReview(ev){
   const head=document.getElementById('rv-head'), end=document.getElementById('rv-end');
   if(!ev||ev.type==='error'){
     head.innerHTML=`<span class="text-danger">failed${ev?': '+esc(ev.error||ev.summary):': the review ended without a result'}</span>`;
     end.innerHTML=rxButtons('Issue without review'); return;
   }
-  // The answer ends with the verdict; the last one named counts.
-  const found=[...(ev.answer||'').matchAll(/no_issue_found|issue_found|not_confirmed/g)].pop()?.[0];
-  const [label,tone]=VERDICTS[found]||['No verdict','warning'];
+  const sig=ev.signal||{};
+  const outcomes=(sig.outcome||[]).filter(o=>VERDICTS[o]);
+  const label=outcomes.length?outcomes.map(o=>VERDICTS[o][0]).join(' · '):'No verdict';
+  const tone=outcomes.length&&outcomes.every(o=>VERDICTS[o][1]==='success')?'success':'warning';
+  const list=(title,items)=>items.length?`<div class="mt-1"><strong>${title}</strong><ul class="mb-0 ps-3">${items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`:'';
+  const ids=a=>a&&a.length?` (${a.join(', ')})`:'';
+  const body=ev.finished
+    ?(sig.summary?`<div class="mt-1" style="white-space:pre-wrap">${esc(sig.summary)}</div>`:'')
+      +list('Issues',(sig.issues||[]).map(i=>`${i.fact}: ${i.description}${ids(i.record_ids)}`))
+      +list('Not confirmed',(sig.fact_statuses||[]).filter(f=>!f.confirmed).map(f=>`${f.fact}: ${f.reason||'no reason given'}${ids(f.record_ids)}`))
+      +list('Sources without data',(sig.source_statuses||[]).filter(x=>!x.data_retrieved).map(x=>`${x.source_id}: ${x.reason||'no reason given'}`))
+    :(ev.answer?`<div class="mt-1" style="white-space:pre-wrap">${esc(ev.answer)}</div>`:'');
   head.innerHTML=ev.finished?`<strong>${label}</strong>`:`<span class="text-warning">did not finish: ${esc(ev.finishReason)}</span>`;
-  end.innerHTML=`<div class="alert alert-${ev.finished?tone:'warning'} p-2 small mb-0">Agent review: <strong>${ev.finished?label:'no answer'}</strong>`
-    +(ev.answer?`<div class="mt-1" style="white-space:pre-wrap">${esc(ev.answer)}</div>`:'')
-    +rxButtons('Issue')+`</div>`;
+  end.innerHTML=`<div class="alert alert-${ev.finished?tone:'warning'} p-2 small mb-0">Agent review: <strong>${ev.finished?label:'no review signal'}</strong>`
+    +body+rxButtons('Issue')+`</div>`;
 }
 
 function cancelRx(){pendingRx=null;flash('rx-msg','Not issued.','secondary');}
