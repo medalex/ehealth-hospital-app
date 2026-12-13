@@ -245,26 +245,74 @@ const VERDICTS={no_issue_found:['No issue found','success'],re_examine:['Re-exam
 const rxButtons=label=>`<div class="mt-2"><button class="btn btn-main btn-sm" onclick="issueRx()">${label}</button> <button class="btn btn-outline-secondary btn-sm" onclick="cancelRx()">Cancel</button></div>`;
 
 // Returns false when the agent is off; otherwise shows its review (or why there is none) with Issue / Cancel.
+// The review comes as it runs, one event per line (application/x-ndjson): every model call, tool call, HTTP request
+// of the agent and tool result is shown the moment it happens, in a live log; the verdict and the buttons come last.
 async function reviewRx(req){
   const spin=document.getElementById('rx-spin'); spin.classList.remove('d-none');
   document.getElementById('rx-spin-text').textContent='Agent reviewing the prescription…';
   try{
     const r=await api('/api/prescriptions/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(req)});
-    const rv=await r.json().catch(()=>({}));
-    if(r.ok && rv.enabled===false) return false;
-    if(!r.ok) throw new Error(rv.error||rv.title||('HTTP '+r.status));
-    // The answer ends with the verdict; the last one named counts.
-    const found=[...(rv.answer||'').matchAll(/no_issue_found|re_examine|incomplete_review/g)].pop()?.[0];
-    const [label,tone]=VERDICTS[found]||['No verdict','warning'];
-    const head=rv.finished?`Agent review: <strong>${label}</strong>`:`Agent review did not finish: ${esc(rv.finishReason)}`;
-    const steps=(rv.steps||[]).map(s=>`<li class="mono">${esc(s.tool)} ${esc(s.arguments||'')}</li>`).join('');
-    flash('rx-msg',`${head} <span class="text-muted">· ${esc(rv.provider)} / ${esc(rv.model)}</span>`
-      +(rv.answer?`<div class="small mt-1" style="white-space:pre-wrap">${esc(rv.answer)}</div>`:'')
-      +(steps?`<details class="small mt-1"><summary>Tool calls (${rv.steps.length})</summary><ul class="mb-0">${steps}</ul></details>`:'')
-      +rxButtons('Issue'),rv.finished?tone:'warning');
+    if(!(r.headers.get('content-type')||'').includes('ndjson')){
+      const rv=await r.json().catch(()=>({}));
+      if(r.ok && rv.enabled===false) return false;
+      throw new Error(rv.error||rv.title||('HTTP '+r.status));
+    }
+    document.getElementById('rx-msg').innerHTML=`<div class="border rounded p-2 bg-light small">
+        <div><strong>Agent review</strong> <span id="rv-head" class="text-muted">running…</span></div>
+        <div id="rv-log" class="mono mt-1" style="max-height:420px;overflow:auto"></div>
+      </div><div id="rv-end" class="mt-2"></div>`;
+    const reader=r.body.getReader(), dec=new TextDecoder();
+    let buf='', last=null;
+    for(;;){
+      const {value,done}=await reader.read();
+      if(value) buf+=dec.decode(value,{stream:true});
+      let i;
+      while((i=buf.indexOf('\n'))>=0){
+        const line=buf.slice(0,i).trim(); buf=buf.slice(i+1);
+        if(!line) continue;
+        const ev=JSON.parse(line); showReviewEvent(ev);
+        if(ev.type==='done'||ev.type==='error') last=ev;
+      }
+      if(done) break;
+    }
+    endReview(last);
   }catch(e){flash('rx-msg',`Agent review failed: ${esc(e.message)}${rxButtons('Issue without review')}`,'danger');}
   finally{spin.classList.add('d-none');}
   return true;
+}
+
+// One line of the live log: time, kind, summary; what the event carries (model text, arguments, records, URL)
+// folded under it.
+const EVENT_STYLE={start:'text-dark',model_call:'text-primary',model_answer:'text-primary',tool_call:'text-dark fw-semibold',
+  http:'text-muted',tool_result:'text-dark',done:'text-success fw-semibold',error:'text-danger fw-semibold'};
+function showReviewEvent(ev){
+  const log=document.getElementById('rv-log'); if(!log) return;
+  const fold=(label,v)=>v==null||v===''||(Array.isArray(v)&&!v.length)?'':
+    `<details class="ms-4"><summary class="text-muted">${label}</summary><pre class="mb-1 p-1 bg-white border" style="white-space:pre-wrap;font-size:.72rem">${esc(typeof v==='string'?v:JSON.stringify(v,null,2))}</pre></details>`;
+  let more='';
+  if(ev.type==='model_answer') more=fold('model text',ev.text)+fold('tool calls',ev.toolCalls);
+  else if(ev.type==='tool_call') more=fold('arguments',ev.arguments);
+  else if(ev.type==='tool_result') more=fold('result',ev.result);
+  else if(ev.type==='http') more=fold('url',ev.url);
+  else if(ev.type==='done') more=fold('answer',ev.answer);
+  log.insertAdjacentHTML('beforeend',`<div class="${EVENT_STYLE[ev.type]||''}"><span class="text-muted">${Number(ev.t??0).toFixed(1).padStart(5,' ')}s</span> [${esc(ev.type)}] ${esc(ev.summary||'')}</div>${more}`);
+  log.scrollTop=log.scrollHeight;
+}
+
+// After the last event: the verdict, the agent's answer, and Issue / Cancel. The doctor decides.
+function endReview(ev){
+  const head=document.getElementById('rv-head'), end=document.getElementById('rv-end');
+  if(!ev||ev.type==='error'){
+    head.innerHTML=`<span class="text-danger">failed${ev?': '+esc(ev.error||ev.summary):': the review ended without a result'}</span>`;
+    end.innerHTML=rxButtons('Issue without review'); return;
+  }
+  // The answer ends with the verdict; the last one named counts.
+  const found=[...(ev.answer||'').matchAll(/no_issue_found|re_examine|incomplete_review/g)].pop()?.[0];
+  const [label,tone]=VERDICTS[found]||['No verdict','warning'];
+  head.innerHTML=ev.finished?`<strong>${label}</strong>`:`<span class="text-warning">did not finish: ${esc(ev.finishReason)}</span>`;
+  end.innerHTML=`<div class="alert alert-${ev.finished?tone:'warning'} p-2 small mb-0">Agent review: <strong>${ev.finished?label:'no answer'}</strong>`
+    +(ev.answer?`<div class="mt-1" style="white-space:pre-wrap">${esc(ev.answer)}</div>`:'')
+    +rxButtons('Issue')+`</div>`;
 }
 
 function cancelRx(){pendingRx=null;flash('rx-msg','Not issued.','secondary');}
