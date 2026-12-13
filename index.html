@@ -55,7 +55,7 @@
       <form class="row g-2" onsubmit="openPatient(event)">
         <div class="col-sm-6">
           <label>Patient ID <small class="text-muted">(from Patient Portal)</small></label>
-          <input id="pt-id" class="form-control form-control-sm mono" placeholder="UUID">
+          <input id="pt-id" class="form-control form-control-sm mono" placeholder="did:mfssia:patient:…">
         </div>
         <div class="col-sm-2 d-flex align-items-end"><button class="btn btn-main btn-sm w-100">Open</button></div>
       </form>
@@ -225,7 +225,7 @@ async function loadRx(){
   }
 }
 
-const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DID_RE=/^did:mfssia:patient:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 async function createRx(){
   document.getElementById('rx-msg').innerHTML='';
@@ -298,7 +298,7 @@ async function send(rx){
 async function openPatient(ev){
   ev.preventDefault();
   const pid=document.getElementById('pt-id').value.trim();
-  if(!UUID_RE.test(pid)){flash('pt-msg','Patient ID must be a valid UUID (from Patient Portal)','danger');return;}
+  if(!DID_RE.test(pid)){flash('pt-msg','Patient ID must be a patient DID did:mfssia:patient:… (from Patient Portal)','danger');return;}
   patientId=pid;
   document.getElementById('pt-msg').innerHTML='';
   ['rx-msg','al-msg','lr-msg'].forEach(id=>document.getElementById(id).innerHTML='');
